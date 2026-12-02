@@ -1,0 +1,66 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block titulo %}El Laberinto del Tiempo{% endblock %}</title>
+    <style>
+        :root {
+            --piedra: #1a2030;
+            --panel: #232b3d;
+            --linea: #3a4660;
+            --laton: #d4a64a;
+            --laton-osc: #a97f2c;
+            --pergamino: #efe6d0;
+            --tenue: #a7a99f;
+            --verdigris: #62b8a6;
+            --sangre: #cf5a50;
+            --serif: Georgia, "Times New Roman", serif;
+            --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--piedra);
+            color: var(--pergamino);
+            font-family: var(--sans);
+            line-height: 1.5;
+        }
+        h1, h2, h3 { font-family: var(--serif); font-weight: 700; margin: 0; }
+        a { color: var(--laton); }
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            border: 2px solid var(--laton);
+            border-radius: 6px;
+            background: var(--laton);
+            color: #1a1608;
+            font: 600 1rem var(--sans);
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .btn:hover { background: #e2b85f; border-color: #e2b85f; }
+        .btn:focus-visible, .ficha:focus-visible, input:focus-visible { outline: 3px solid var(--verdigris); outline-offset: 2px; }
+        .btn-sec { background: transparent; color: var(--pergamino); border-color: var(--linea); }
+        .btn-sec:hover { background: var(--panel); border-color: var(--tenue); }
+        kbd {
+            display: inline-block;
+            min-width: 1.7em;
+            padding: 1px 7px;
+            border: 1px solid var(--linea);
+            border-bottom-width: 3px;
+            border-radius: 5px;
+            background: var(--panel);
+            color: var(--pergamino);
+            font: 600 0.85rem var(--sans);
+            text-align: center;
+        }
+    </style>
+    {% block estilos %}{% endblock %}
+</head>
+<body>
+{% block contenido %}{% endblock %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

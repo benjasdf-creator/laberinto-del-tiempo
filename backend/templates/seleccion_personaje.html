@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Elige tu héroe · El Laberinto del Tiempo{% endblock %}
+{% block estilos %}
+<style>
+    main { max-width: 1040px; margin: 0 auto; padding: 48px 24px 140px; }
+    .portada h1 { font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1.05; letter-spacing: -0.01em; }
+    .portada p { max-width: 62ch; margin: 18px 0 0; color: #cfc8b4; font-size: 1.05rem; }
+    .portada strong { color: var(--laton); font-weight: 600; }
+    h2.paso { margin: 48px 0 18px; font-size: 1.4rem; }
+    .fichas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
+    .ficha {
+        text-align: left;
+        padding: 18px;
+        background: var(--panel);
+        border: 2px solid var(--linea);
+        border-radius: 10px;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+    }
+    .ficha:hover { border-color: var(--tenue); }
+    .ficha[aria-pressed="true"] { border-color: var(--laton); box-shadow: 0 0 0 1px var(--laton) inset; }
+    .retrato {
+        width: 96px; height: 96px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 3px solid var(--linea);
+        display: block;
+        margin-bottom: 14px;
+        background: #11151f;
+    }
+    .ficha[aria-pressed="true"] .retrato { border-color: var(--laton); }
+    .ficha h3 { font-size: 1.35rem; }
+    .etiqueta { margin: 12px 0 2px; font-size: 0.8rem; color: var(--laton); font-weight: 600; }
+    .ficha p { margin: 0; font-size: 0.92rem; color: #cfc8b4; }
+    .barra {
+        position: fixed; left: 0; right: 0; bottom: 0;
+        background: rgba(26, 32, 48, 0.96);
+        border-top: 1px solid var(--linea);
+        padding: 14px 24px;
+    }
+    .barra-interior {
+        max-width: 1040px; margin: 0 auto;
+        display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between;
+    }
+    .elegido { display: flex; align-items: center; gap: 12px; }
+    .elegido img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid var(--laton); }
+    .elegido span { color: var(--tenue); font-size: 0.85rem; display: block; }
+    .elegido strong { font-family: var(--serif); font-size: 1.2rem; }
+    .acciones { display: flex; gap: 10px; flex-wrap: wrap; }
+</style>
+{% endblock %}
+{% block contenido %}
+<main>
+    <header class="portada">
+        <h1>El Laberinto del Tiempo</h1>
+        <p>
+            El hechicero <strong>Malakor</strong> encerró a <strong>La Dama del Tiempo</strong> en una dimensión
+            oculta bajo los calabozos. Su hechizo nubló la vista de los héroes: solo ven lo que alcanza su luz.
+            Cruza tres niveles, recoge cristales de tiempo, esquiva a los guardianes y llega al portal antes de
+            que se acaben los 50 segundos de cada nivel.
+        </p>
+    </header>
+
+    <h2 class="paso">Elige a tu héroe</h2>
+    {% if personajes %}
+    <div class="fichas" role="group" aria-label="Héroes disponibles">
+        {% for item in personajes %}
+        <button type="button" class="ficha" data-url="{% url 'seleccionar_personaje' item.id %}"
+                data-nombre="{{ item.nombre }}" data-imagen="{% static item.imagen %}"
+                aria-pressed="{% if item.activo %}true{% else %}false{% endif %}">
+            <img class="retrato" src="{% static item.imagen %}" alt="">
+            <h3>{{ item.nombre }}</h3>
+            <div class="etiqueta">Poder</div>
+            <p>{{ item.poder }}</p>
+            <div class="etiqueta">Pasiva</div>
+            <p>{{ item.pasiva }}</p>
+        </button>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p>No hay héroes cargados. Ejecuta <code>python manage.py poblar_personajes</code> (ver README).</p>
+    {% endif %}
+</main>
+
+{% if personajes %}
+<div class="barra">
+    <div class="barra-interior">
+        <div class="elegido">
+            <img id="elegido-img" src="{% if personaje_seleccionado %}{% static personaje_seleccionado.imagen %}{% endif %}" alt="">
+            <div><span>Héroe elegido</span><strong id="elegido-nombre">{{ personaje_seleccionado.nombre }}</strong></div>
+        </div>
+        <div class="acciones">
+            <a class="btn btn-sec" href="{% url 'ranking' %}">Mejores puntajes</a>
+            <a class="btn" href="{% url 'tablero' %}">Entrar al calabozo</a>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+    const fichas = document.querySelectorAll(".ficha[data-url]");
+    fichas.forEach((ficha) => {
+        ficha.addEventListener("click", async () => {
+            const res = await fetch(ficha.dataset.url, {
+                method: "POST",
+                headers: { "X-CSRFToken": "{{ csrf_token }}" },
+            });
+            if (!res.ok) return;
+            fichas.forEach((f) => f.setAttribute("aria-pressed", String(f === ficha)));
+            document.getElementById("elegido-img").src = ficha.dataset.imagen;
+            document.getElementById("elegido-nombre").textContent = ficha.dataset.nombre;
+        });
+    });
+</script>
+{% endblock %}
