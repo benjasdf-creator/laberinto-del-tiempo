@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block titulo %}Tablero · El Laberinto del Tiempo{% endblock %}
+{% block estilos %}
+<style>
+    body { display: flex; flex-direction: column; align-items: center; padding: 18px 12px 28px; }
+    .superior {
+        width: min(1000px, 100%);
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+        margin-bottom: 12px;
+    }
+    .superior h1 { font-size: 1.25rem; }
+    .superior .btn { padding: 7px 14px; font-size: 0.9rem; }
+    .superior nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    .marco {
+        width: min(1000px, 100%);
+        border: 3px solid var(--laton-osc);
+        border-radius: 8px;
+        background: #000;
+        line-height: 0;
+        position: relative;
+        overflow: hidden;
+    }
+    #juego { width: 100%; height: auto; display: block; }
+    .leyenda {
+        width: min(1000px, 100%);
+        margin-top: 14px;
+        display: flex; flex-wrap: wrap; gap: 8px 22px;
+        color: #cfc8b4; font-size: 0.9rem;
+    }
+    .leyenda span { white-space: nowrap; }
+    .poder { width: min(1000px, 100%); margin: 10px 0 0; color: var(--tenue); font-size: 0.9rem; }
+    .poder b { color: var(--laton); font-weight: 600; }
+
+    .fin {
+        position: absolute; inset: 0;
+        display: none;
+        align-items: flex-end; justify-content: center;
+        padding: 18px;
+        background: linear-gradient(to top, rgba(10, 12, 20, 0.92) 0%, rgba(10, 12, 20, 0) 55%);
+        line-height: 1.5;
+    }
+    .fin.visible { display: flex; }
+    .fin-caja {
+        width: min(560px, 100%);
+        background: var(--panel);
+        border: 2px solid var(--laton);
+        border-radius: 10px;
+        padding: 16px 18px;
+    }
+    .fin-caja h2 { font-size: 1.2rem; margin-bottom: 4px; }
+    .fin-caja p { margin: 0 0 12px; color: #cfc8b4; font-size: 0.95rem; }
+    .fin-fila { display: flex; flex-wrap: wrap; gap: 8px; }
+    .fin-fila input {
+        flex: 1 1 180px;
+        padding: 9px 12px;
+        border: 2px solid var(--linea);
+        border-radius: 6px;
+        background: var(--piedra);
+        color: var(--pergamino);
+        font: 1rem var(--sans);
+    }
+    .fin-estado { margin-top: 10px; color: var(--verdigris); font-size: 0.92rem; min-height: 1.3em; }
+    .fin-estado.error { color: var(--sangre); }
+    @media (max-width: 640px) { .leyenda span { white-space: normal; } }
+</style>
+{% endblock %}
+{% block contenido %}
+<div class="superior">
+    <h1>El Laberinto del Tiempo</h1>
+    <nav>
+        <button class="btn" id="btn-reiniciar" type="button">Reiniciar (R)</button>
+        <a class="btn btn-sec" href="{% url 'seleccion_personaje' %}">Cambiar héroe</a>
+        <a class="btn btn-sec" href="{% url 'ranking' %}">Ranking</a>
+    </nav>
+</div>
+
+<div class="marco">
+    <img id="juego" src="{% url 'stream' %}" alt="Tablero del laberinto" width="1000" height="580">
+    <div class="fin" id="fin" role="dialog" aria-labelledby="fin-titulo">
+        <div class="fin-caja">
+            <h2 id="fin-titulo"></h2>
+            <p id="fin-detalle"></p>
+            <div class="fin-fila" id="fin-form">
+                <input id="fin-nombre" type="text" maxlength="24" placeholder="Tu nombre para el ranking" autocomplete="nickname">
+                <button class="btn" id="fin-guardar" type="button">Guardar puntaje</button>
+            </div>
+            <div class="fin-fila" style="margin-top:8px">
+                <button class="btn btn-sec" id="fin-reintentar" type="button">Jugar de nuevo</button>
+                <a class="btn btn-sec" href="{% url 'ranking' %}">Ver ranking</a>
+            </div>
+            <div class="fin-estado" id="fin-estado" role="status"></div>
+        </div>
+    </div>
+</div>
+
+<div class="leyenda">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o flechas: moverse (mantén para correr)</span>
+    <span><kbd>Espacio</kbd> poder</span>
+    <span><kbd>C</kbd> borrar marca (Cronomante)</span>
+    <span><kbd>R</kbd> reiniciar</span>
+</div>
+<p class="poder"><b>{{ personaje.nombre }}:</b> {{ heroe.poder }} {{ heroe.pasiva }}</p>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const URL_ENTRADA = "{% url 'entrada' %}";
+    const URL_NUEVO = "{% url 'nuevo_juego' %}";
+    const URL_ESTADO = "{% url 'estado' %}";
+    const URL_PUNTAJE = "{% url 'guardar_puntaje' %}";
+    const URL_STREAM = "{% url 'stream' %}";
+    const CSRF = "{{ csrf_token }}";
+    const img = document.getElementById("juego");
+
+    const enviar = (cuerpo) => fetch(URL_ENTRADA, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF },
+        body: JSON.stringify(cuerpo),
+        keepalive: true,
+    }).catch(() => {});
+
+    // ---- Teclado: pulsar = un paso; mantener = repetir cada ~70 ms ----
+    const DIRS = { w: "w", arrowup: "w", s: "s", arrowdown: "s", a: "a", arrowleft: "a", d: "d", arrowright: "d" };
+    let pila = [];
+    let retraso = null, latido = null;
+
+    const detenerLatido = () => { clearTimeout(retraso); clearInterval(latido); retraso = latido = null; };
+    const iniciarLatido = () => {
+        detenerLatido();
+        retraso = setTimeout(() => {
+            latido = setInterval(() => {
+                if (pila.length) enviar({ tipo: "mantener", dir: pila[pila.length - 1] });
+            }, 70);
+        }, 150);
+    };
+    const soltarTodo = () => {
+        if (!pila.length) return;
+        pila = [];
+        detenerLatido();
+        enviar({ tipo: "soltar" });
+    };
+
+    document.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+        const k = e.key.toLowerCase();
+        if (k in DIRS) {
+            e.preventDefault();
+            if (e.repeat) return;
+            const d = DIRS[k];
+            pila = pila.filter((x) => x !== d);
+            pila.push(d);
+            enviar({ tipo: "pulsar", dir: d });
+            iniciarLatido();
+        } else if (k === " " || k === "c") {
+            e.preventDefault();
+            if (!e.repeat) enviar({ tipo: "accion", tecla: k });
+        } else if (k === "r") {
+            if (!e.repeat) reiniciar();
+        }
+    });
+    document.addEventListener("keyup", (e) => {
+        const d = DIRS[e.key.toLowerCase()];
+        if (!d) return;
+        pila = pila.filter((x) => x !== d);
+        if (!pila.length) { detenerLatido(); enviar({ tipo: "soltar" }); }
+    });
+    window.addEventListener("blur", soltarTodo);
+
+    // ---- Reiniciar ----
+    async function reiniciar() {
+        soltarTodo();
+        await fetch(URL_NUEVO, { method: "POST", headers: { "X-CSRFToken": CSRF } });
+        descartado = false;
+        fin.classList.remove("visible");
+    }
+    document.getElementById("btn-reiniciar").addEventListener("click", reiniciar);
+    document.getElementById("fin-reintentar").addEventListener("click", reiniciar);
+
+    // ---- Si se corta el video, lo reconecta ----
+    img.addEventListener("error", () => setTimeout(() => { img.src = URL_STREAM + "?t=" + Date.now(); }, 1000));
+
+    // ---- Pantalla de fin de partida (guardar puntaje) ----
+    const fin = document.getElementById("fin");
+    const titulo = document.getElementById("fin-titulo");
+    const detalle = document.getElementById("fin-detalle");
+    const form = document.getElementById("fin-form");
+    const msg = document.getElementById("fin-estado");
+    const inputNombre = document.getElementById("fin-nombre");
+    let descartado = false;
+    try { inputNombre.value = localStorage.getItem("laberinto_nombre") || ""; } catch (_) {}
+
+    async function consultar() {
+        try {
+            const r = await fetch(URL_ESTADO);
+            const s = await r.json();
+            const termino = s.estado === "victoria" || s.estado === "derrota";
+            if (termino && !descartado) {
+                titulo.textContent = s.estado === "victoria" ? "¡Rescataste a La Dama del Tiempo!" : "El hechizo te atrapó";
+                detalle.textContent = `${s.puntos} puntos · ${s.orbes} cristales recogidos`;
+                form.style.display = s.guardado ? "none" : "flex";
+                fin.classList.add("visible");
+            } else if (!termino) {
+                fin.classList.remove("visible");
+                msg.textContent = "";
+                msg.className = "fin-estado";
+            }
+        } catch (_) {}
+    }
+    setInterval(consultar, 600);
+
+    document.getElementById("fin-guardar").addEventListener("click", async () => {
+        const nombre = inputNombre.value.trim();
+        try { localStorage.setItem("laberinto_nombre", nombre); } catch (_) {}
+        const r = await fetch(URL_PUNTAJE, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF },
+            body: JSON.stringify({ nombre }),
+        });
+        const d = await r.json();
+        if (d.ok) {
+            msg.className = "fin-estado";
+            msg.textContent = `Guardado: quedaste en el puesto ${d.posicion}.`;
+            form.style.display = "none";
+        } else {
+            msg.className = "fin-estado error";
+            msg.textContent = d.error || "No se pudo guardar el puntaje.";
+        }
+    });
+})();
+</script>
+{% endblock %}
